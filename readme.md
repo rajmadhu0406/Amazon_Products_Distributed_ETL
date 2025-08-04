@@ -48,3 +48,8 @@ This repository provides a scalable ETL pipeline for processing Amazon product d
    ```sh
    git clone https://github.com/yourusername/amazon-etl-pipeline.git
    cd amazon-etl-pipeline
+   ```
+
+## References
+
+- Hou, Yupeng, Li, Jiacheng, He, Zhankui, Yan, An, Chen, Xiusi, & McAuley, Julian. (2024). *Bridging Language and Items for Retrieval and Recommendation*. arXiv preprint arXiv:2403.03952. [arXiv:2403.03952](https://arxiv.org/abs/2403.03952)
