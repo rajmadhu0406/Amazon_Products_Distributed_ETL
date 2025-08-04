@@ -1,0 +1,194 @@
+version: '3.8'
+
+services:
+  # HDFS Services
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    environment:
+      - CLUSTER_NAME=testcluster
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_namenode_name_dir=file:///hadoop/dfs/name
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - namenode-data:/hadoop/dfs/name
+    networks:
+      - shared-net
+
+  datanode1:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode1
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_datanode_data_dir=file:///hadoop/dfs/data
+    depends_on:
+      - namenode
+    volumes:
+      - datanode1-data:/hadoop/dfs/data
+    networks:
+      - shared-net
+
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode2
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_datanode_data_dir=file:///hadoop/dfs/data
+    depends_on:
+      - namenode
+    volumes:
+      - datanode2-data:/hadoop/dfs/data
+    networks:
+      - shared-net
+
+  datanode3:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode3
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_datanode_data_dir=file:///hadoop/dfs/data
+    depends_on:
+      - namenode
+    volumes:
+      - datanode3-data:/hadoop/dfs/data
+    networks:
+      - shared-net
+
+  # Spark Services
+  spark-master:
+    image: bitnami/spark:3.4.1
+    container_name: spark-master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_HOST=spark-master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    networks:
+      - shared-net
+
+  spark-worker-1:
+    image: bitnami/spark:3.4.1
+    container_name: spark-worker-1
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=4G
+      - SPARK_WORKER_CORES=2
+      - HADOOP_CONF_DIR=/opt/bitnami/spark/conf
+      - SPARK_OPTS=--conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+    depends_on:
+      - spark-master
+    networks:
+      - shared-net
+
+  spark-worker-2:
+    image: bitnami/spark:3.4.1
+    container_name: spark-worker-2
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=4G
+      - SPARK_WORKER_CORES=2
+      - HADOOP_CONF_DIR=/opt/bitnami/spark/conf
+      - SPARK_OPTS=--conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+    depends_on:
+      - spark-master
+    networks:
+      - shared-net
+
+  spark-worker-3:
+    image: bitnami/spark:3.4.1
+    container_name: spark-worker-3
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=4G
+      - SPARK_WORKER_CORES=2
+      - HADOOP_CONF_DIR=/opt/bitnami/spark/conf
+      - SPARK_OPTS=--conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+    depends_on:
+      - spark-master
+    networks:
+      - shared-net
+
+  spark-worker-4:
+    image: bitnami/spark:3.4.1
+    container_name: spark-worker-4
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=4G
+      - SPARK_WORKER_CORES=2
+      - HADOOP_CONF_DIR=/opt/bitnami/spark/conf
+      - SPARK_OPTS=--conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+    depends_on:
+      - spark-master
+    networks:
+      - shared-net
+
+
+
+
+
+
+  # Apache Airflow
+  postgres:
+    image: postgres:13-alpine
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+    volumes:
+      - "./aws-mwaa-local-runner/db-data:/var/lib/postgresql/data"
+    networks:
+      - shared-net
+
+  local-runner:
+    image: amazon/mwaa-local:2_10_3
+    restart: always
+    depends_on:
+      - postgres
+    environment:
+      - LOAD_EX=n
+      - EXECUTOR=Local
+      - DEFAULT_PASSWORD=test
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+    volumes:
+      - "./Airflow/dags:/usr/local/airflow/dags"
+      - "./Airflow/plugins:/usr/local/airflow/plugins"
+      - "./Airflow/requirements:/usr/local/airflow/requirements"
+      - "./Airflow/startup_script:/usr/local/airflow/startup"
+      - "./Airflow/spark_jobs:/usr/local/airflow/spark_jobs"
+      - "./Airflow/temp:/usr/local/airflow/temp"
+      - "/var/run/docker.sock:/var/run/docker.sock" # Allow Airflow to run Docker commands
+    ports:
+      - "8082:8080"
+    command: local-runner
+    healthcheck:
+      test: ["CMD-SHELL", "[ -f /usr/local/airflow/airflow-webserver.pid ]"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+    networks:
+      - shared-net
+
+
+volumes:
+  namenode-data:
+  datanode1-data:
+  datanode2-data:
+  datanode3-data:
+
+networks:
+  shared-net:
+    driver: bridge

@@ -1,0 +1,167 @@
+# PersistentVolume and Claim for NameNode
+# This first section defines persistent storage for the NameNode's metadata.
+
+
+# PersistentVolume (PV):
+# This is a cluster-level resource representing a piece of physical storage in the cluster.
+# It is provisioned by a cluster administrator and acts as a raw, physical disk that exists
+# independently of any single pod. The PV defines storage capacity, access modes, and the
+# provisioning method (e.g., hostPath, AWS EBS, or NFS). PVs are not tied to a specific
+# namespace or application.
+
+# PersistentVolumeClaim (PVC):
+# This is a namespace-scoped resource that represents a request for storage by a user or application.
+# Think of it as a request for a disk with specific requirements (e.g., "I need 5Gi of storage with
+# read-write access"). The PVC abstracts away the underlying physical storage details and only
+# specifies its needs.
+
+# So basically, a PersistentVolume is the storage given to minikube as a whole, while a 
+# PersistentVolumeClaim is a request for that storage by a specific application or pod.
+
+
+
+
+# Specifies the API group and version.
+apiVersion: v1
+# The type of Kubernetes object being created. A PersistentVolume is a piece of storage
+# in the cluster that has been provisioned by an administrator.
+kind: PersistentVolume
+metadata:
+  # The name of the PersistentVolume.
+  name: pv-namenode
+  # The namespace where this object will reside.
+  namespace: hdfs
+spec:
+  # The specification of the PV.
+  capacity:
+    # The storage capacity of the volume.
+    storage: 5Gi
+  # The access modes for this volume. ReadWriteOnce means it can be mounted as
+  # read-write by a single node. So if i change the replicas to 2, it will attach to the first pod as it
+  # claims the storage, but when second pod comes up, it will not be able to attach to the same storage and will fail.
+  accessModes:
+    - ReadWriteOnce
+  # The type of storage. hostPath mounts a directory from the host node's filesystem
+  # into the pod. This is typically used for development and single-node clusters.
+  hostPath:
+    # The path on the host machine's filesystem to mount.
+    path: /mnt/data/hdfs/namenode
+---
+# This is a YAML document separator.
+
+# Specifies the API group and version.
+apiVersion: v1
+# The type of Kubernetes object. A PersistentVolumeClaim is a request for storage
+# by a user (or pod).
+kind: PersistentVolumeClaim
+metadata:
+  # The name of the PVC.
+  name: pvc-namenode
+  # The namespace where this object will reside.
+  namespace: hdfs
+spec:
+  # The access modes requested by the PVC. This must match the PV's access modes.
+  accessModes:
+    - ReadWriteOnce
+  # The resources requested for the PVC.
+  resources:
+    requests:
+      # The amount of storage requested. This will be matched against an available PV.
+      storage: 5Gi
+---
+# This is a YAML document separator.
+
+# NameNode Deployment
+# This section defines the Kubernetes Deployment for the NameNode pod.
+
+# Specifies the API group and version for Deployments.
+apiVersion: apps/v1
+# The type of Kubernetes object. A Deployment manages a set of identical pods.
+kind: Deployment
+metadata:
+  # The name of the Deployment.
+  name: namenode
+  # The namespace where the Deployment will be created.
+  namespace: hdfs
+spec:
+  # The desired number of pod replicas.
+  replicas: 1
+  # The selector used by the Deployment to find and manage its pods.
+  selector:
+    matchLabels:
+      # It will manage pods with the label 'app: namenode'.
+      app: namenode
+  # The pod template, which is the blueprint for the pods created by this Deployment.
+  template:
+    metadata:
+      # Labels to apply to the pods.
+      labels:
+        app: namenode
+    spec:
+      # The specification for the pod's containers.
+      containers:
+        # The list of containers to run in the pod.
+        - name: namenode
+          # The Docker image to use for the container.
+          image: bde2020/hadoop-namenode:2.0.0-hadoop3.1.3-java8
+          imagePullPolicy: Never
+          # Environment variables to set in the container.
+          env:
+            - name: CLUSTER_NAME
+              value: "hdfs-cluster"
+          # Ports exposed by the container.
+          ports:
+            - containerPort: 9000
+            - containerPort: 50070
+          # Volume mounts, which connect a pod's volumes to paths inside the container.
+          volumeMounts:
+            # Mounts the 'config-volume' at the /etc/hadoop/conf directory.
+            - name: config-volume
+              mountPath: /etc/hadoop/conf
+            # Mounts the 'namenode-storage' volume at the NameNode's metadata directory. basically mouth-path is a mapping to the host path.
+            # host_path/file == mount_path/file
+            - name: namenode-storage
+              mountPath: /hadoop/dfs/name
+      # Defines the volumes that can be used by the containers in the pod.
+      volumes:
+        # A volume named 'config-volume' which gets its data from a ConfigMap.
+        - name: config-volume
+          configMap:
+            # The name of the ConfigMap to use.
+            name: hdfs-config
+        # A volume named 'namenode-storage' which gets its data from a PVC.
+        - name: namenode-storage
+          persistentVolumeClaim:
+            # The name of the PersistentVolumeClaim to use.
+            claimName: pvc-namenode
+---
+# This is a YAML document separator.
+
+# Service to access NameNode
+# This section defines a Service to expose the NameNode's network ports.
+
+# Specifies the API group and version for Services.
+apiVersion: v1
+# The type of Kubernetes object. A Service exposes a set of pods as a network service.
+kind: Service
+metadata:
+  # The name of the Service. This is how other pods will find the NameNode (e.g., 'hdfs://namenode:9000').
+  name: namenode
+  # The namespace where the Service will be created.
+  namespace: hdfs
+spec:
+  # The type of Service. NodePort exposes the Service on a static port on each Node's IP.
+  type: NodePort
+  # The selector used to route traffic to the pods. It will route traffic to any pod with 'app: namenode'.
+  selector:
+    app: namenode
+  # The ports exposed by the Service.
+  ports:
+    - name: rpc
+      port: 9000
+      targetPort: 9000
+      nodePort: 30900
+    - name: web
+      port: 50070
+      targetPort: 50070
+      nodePort: 30570

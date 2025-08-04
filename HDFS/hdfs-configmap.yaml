@@ -1,0 +1,47 @@
+# hdfs-configmap.yaml
+# This file defines a Kubernetes ConfigMap, which is used to store configuration data
+# as key-value pairs. This is a best practice for separating configuration from
+# container images, making applications more portable and easier to manage.
+
+# 1. core-site.xml: Defines core Hadoop properties, such as the URI for the default filesystem.
+#    - <property> block: Defines a single configuration setting.
+#    - <name>fs.defaultFS</name>: Specifies the default filesystem to use.
+#    - <value>hdfs://namenode:9000</value>: Points to the HDFS cluster's NameNode service.
+
+# 2. hdfs-site.xml: Specifies HDFS-specific settings, including data replication and storage directories.
+#    - <property> block: Defines a single configuration setting.
+#    - <name>dfs.replication</name>: Sets the default number of data block replicas.
+#    - <value>2</value>: Configures a replication factor of 2.
+#    - <name>dfs.namenode.name.dir</name>: Specifies the local directory for the NameNode's metadata.
+#    - <value>file:///hadoop/dfs/name</value>: The path on the NameNode's local filesystem.
+#    - <name>dfs.datanode.data.dir</name>: Specifies the local directory for DataNode's data blocks.
+#    - <value>file:///hadoop/dfs/data</value>: The path on the DataNode's local filesystem.
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hdfs-config
+  namespace: hdfs
+data:
+  core-site.xml: |
+    <configuration>
+      <property>
+        <name>fs.defaultFS</name>
+        <value>hdfs://namenode:9000</value>
+      </property>
+    </configuration>
+  hdfs-site.xml: |
+    <configuration>
+      <property>
+        <name>dfs.replication</name>
+        <value>3</value>
+      </property>
+      <property>
+        <name>dfs.namenode.name.dir</name>
+        <value>file:///hadoop/dfs/name</value>
+      </property>
+      <property>
+        <name>dfs.datanode.data.dir</name>
+        <value>file:///hadoop/dfs/data</value>
+      </property>
+    </configuration>

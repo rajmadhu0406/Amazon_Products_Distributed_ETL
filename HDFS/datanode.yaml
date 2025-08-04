@@ -1,0 +1,117 @@
+# This YAML file defines a Headless Service and a StatefulSet for three HDFS DataNode pods.
+# The Headless Service provides a network identity for each pod, and the StatefulSet
+# ensures each pod gets its own unique, persistent storage volume.
+
+# ---
+# Headless Service for StatefulSet
+# This Service is crucial for a StatefulSet. It doesn't get a cluster IP,
+# but instead, it creates a DNS entry for each pod in the StatefulSet
+# in the format `<pod-name>.<service-name>.<namespace>.svc.cluster.local`.
+# This allows other pods (like the NameNode) to discover and communicate with
+# individual DataNode pods by name.
+apiVersion: v1
+kind: Service
+metadata:
+  # The name of the Service. It's used to generate DNS names for the pods.
+  name: datanode
+  # The namespace where this Service and the StatefulSet will be created.
+  namespace: hdfs
+spec:
+  # clusterIP: None is what makes this a "Headless" Service.
+  # Kubernetes will not assign a single, stable IP address to this service.
+  # Instead, it will resolve to the IP addresses of the individual pods.
+  clusterIP: None
+  # The selector matches the labels of the pods managed by the StatefulSet.
+  # This tells the Service which pods' IP addresses it should track.
+  selector:
+    app: datanode
+  # This section defines the ports that the Service will expose.
+  # Other pods can connect to these ports to talk to the DataNode pods.
+  ports:
+    # This is the port exposed by the Service.
+    - port: 50075
+      # This is the port on the container itself that the Service forwards traffic to.
+      targetPort: 50075
+---
+# StatefulSet for 3 DataNodes
+# This StatefulSet manages the deployment and scaling of the DataNode pods.
+# It ensures each replica has a stable network identity and its own persistent storage.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  # The name of the StatefulSet.
+  name: datanode
+  # The namespace where the StatefulSet will be created.
+  namespace: hdfs
+spec:
+  # serviceName specifies the name of the Headless Service that governs this StatefulSet.
+  # It's essential for creating stable network identities for each pod.
+  serviceName: "datanode"
+  # This field sets the desired number of replicas for the StatefulSet.
+  # In this case, we want to run three DataNode pods.
+  replicas: 3
+  # The selector is a crucial part of the StatefulSet, used to identify the pods
+  # it manages. It must match the labels defined in the pod template below.
+  selector:
+    matchLabels:
+      app: datanode
+  # The pod template describes the pods that will be created by the StatefulSet.
+  template:
+    metadata:
+      # The labels applied to each pod created by this StatefulSet.
+      # This must match the `spec.selector.matchLabels` above.
+      labels:
+        app: datanode
+    spec:
+      # The list of containers that will run in the pod.
+      containers:
+        # The name of the container.
+        - name: datanode
+          # The Docker image to use for the container.
+          image: bde2020/hadoop-datanode:2.0.0-hadoop2.7.4-java8-arm64
+          # Environment variables to set inside the container.
+          env:
+            # Sets the HDFS cluster name.
+            - name: CLUSTER_NAME
+              value: "hdfs-cluster"
+          # Defines the container ports that will be exposed.
+          ports:
+            # The port on which the DataNode container will listen.
+            - containerPort: 50075
+          # Specifies where to mount the volumes defined below.
+          volumeMounts:
+            # This volume mount provides the HDFS configuration files.
+            - name: config-volume
+              # The path inside the container where the configuration will be mounted.
+              mountPath: /etc/hadoop/conf
+            # This volume mount is for the persistent storage of the DataNode's data.
+            # This corresponds to the `volumeClaimTemplates` below.
+            - name: datanode-storage
+              # The path inside the container where the HDFS data blocks will be stored.
+              mountPath: /hadoop/dfs/data
+      # The list of non-persistent volumes for the pods.
+      # This is separate from `volumeClaimTemplates`.
+      volumes:
+        # The name of the volume, referenced by `volumeMounts`.
+        - name: config-volume
+          # This specifies that the volume is backed by a ConfigMap.
+          configMap:
+            # The name of the ConfigMap that contains the HDFS configuration.
+            name: hdfs-config
+  # This is the most critical part for persistent storage in a StatefulSet.
+  # Kubernetes automatically creates a PersistentVolumeClaim (PVC) for each replica.
+  # The PVCs will be named `datanode-storage-<pod-name>`.
+  volumeClaimTemplates:
+    - metadata:
+        # The name of the PVC template. This is referenced in the `volumeMounts` above.
+        name: datanode-storage
+      spec:
+        # The access mode for the volume. `ReadWriteOnce` means each PVC will be
+        # mounted as read-write by a single pod on a single node.
+        # This guarantees data isolation for each DataNode.
+        accessModes: ["ReadWriteOnce"]
+        # The storage resources requested by the PVC.
+        resources:
+          requests:
+            # This requests 5 Gigabytes of storage for each DataNode's volume.
+            storage: 15Gi
